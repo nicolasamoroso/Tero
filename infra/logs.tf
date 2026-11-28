@@ -5,8 +5,7 @@ resource "aws_cloudwatch_query_definition" "errores_por_servicio" {
   log_group_names = [for s in module.service : s.log_group_name]
 
   query_string = <<-EOT
-    fields @timestamp, service, message
-    | filter level = "error"
+    filter level = "error"
     | stats count(*) as errores by service
     | sort errores desc
   EOT
