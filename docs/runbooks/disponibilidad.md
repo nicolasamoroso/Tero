@@ -19,6 +19,7 @@ El ALB público tiene ui y admin; el interno, catalog, carts, orders y checkout.
 ## 1. Confirmar y medir el impacto (2 minutos)
 
 - En CloudWatch → Alarms, mirar qué alarmas están en `In alarm` y desde cuándo.
+- Abrir el dashboard `tero-<ambiente>` (output `dashboard_url`). El recorrido es alarma → dashboard → logs: arriba se ve qué métrica se fue de rango, y en la última fila (Logs) los errores por servicio y los últimos errores con su mensaje.
 - Abrir la tienda (`alb_url` en los outputs de Terraform). Si no carga, el impacto es total.
 - Ver qué servicio falla y si sus tasks están corriendo:
 

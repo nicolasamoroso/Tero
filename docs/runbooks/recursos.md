@@ -8,6 +8,7 @@ En dev y test cada task tiene 0,25 vCPU (`service_cpu = 256`), así que se llega
 
 ## 1. Confirmar
 
+- Abrir el dashboard `tero-<ambiente>` (output `dashboard_url`). El recorrido es alarma → dashboard → logs: arriba se ve qué métrica se fue de rango, y en la última fila (Logs) los errores por servicio y los últimos errores con su mensaje.
 - En ECS → el servicio → Metrics, ver la CPU y la memoria. ¿Subió con el tráfico o sin motivo?
 - Ver si hay una prueba de carga corriendo (DEV-37) o un deploy reciente.
 
