@@ -44,6 +44,8 @@ Logs de los últimos 15 minutos de un servicio:
 aws logs tail /ecs/tero-dev/catalog --since 15m --follow
 ```
 
+Para ver los errores de todos los servicios juntos, usar la consulta guardada de Logs Insights (DEV-39): CloudWatch → Logs Insights → Queries → `tero-<ambiente>/errores-por-servicio` → Run. Cuenta los eventos con `level = "error"` agrupados por `service`. Los servicios escriben sus logs en JSON desde DEV-39: antes de eso la consulta devuelve vacío.
+
 ## 3. Mitigar
 
 - **Fue un deploy:** si el circuit breaker no volvió solo a la versión anterior, la salida definitiva es revertir el commit en develop (`git revert`) y dejar que el CD despliegue. Si urge, se puede volver antes a la revisión anterior de la task definition, sabiendo que el próximo apply de Terraform la pisa:
