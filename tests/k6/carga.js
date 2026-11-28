@@ -60,7 +60,9 @@ export default function (data) {
       check(one, { 'producto responde 200': (r) => r.status === 200 });
     }
   });
+  // Si el catálogo falló, igual espera: sin la pausa los VUs reintentan al instante y cargan más a catalog justo cuando está caído
   if (!product) {
+    sleep(1);
     return;
   }
   sleep(1);
