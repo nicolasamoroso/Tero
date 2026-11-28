@@ -9,6 +9,7 @@ El p95 del ALB público incluye el tiempo que la ui espera a los servicios de at
 ## 1. Confirmar
 
 - En CloudWatch → Alarms, ver la alarma y abrir su gráfico: ¿es un pico o sube de a poco?
+- Abrir el dashboard `tero-<ambiente>` (output `dashboard_url`). El recorrido es alarma → dashboard → logs: arriba se ve qué métrica se fue de rango, y en la última fila (Logs) los errores por servicio y los últimos errores con su mensaje.
 - Ver si coincide con algo: un deploy, mucho tráfico (métrica `RequestCount` del ALB) o una prueba de carga (DEV-37).
 
 ## 2. Encontrar la causa

@@ -335,6 +335,7 @@ Terraform crea un dashboard de CloudWatch por ambiente (`tero-<ambiente>`, URL e
 | Servicios | CPU y memoria (%), red y tasks corriendo por servicio | `AWS/ECS` y Container Insights (`ECS/ContainerInsights`) |
 | ALBs | Requests, tiempo de respuesta p95 y respuestas 5XX, del ALB público y del interno | `AWS/ApplicationELB` |
 | Base de datos | CPU y conexiones abiertas de RDS | `AWS/RDS` |
+| Logs | Errores por servicio (la misma consulta guardada `tero-<ambiente>/errores-por-servicio`) y los últimos 20 errores con hora, servicio, mensaje, path y status. Los errores que no vienen de un request, como los de arranque, salen con path y status vacíos | Logs Insights sobre los log groups de los 6 servicios |
 
 ### Limitaciones de AWS Academy
 

@@ -41,6 +41,9 @@ locals {
     ]
   }
 
+  # Logs Insights en un widget: la consulta empieza con un SOURCE por cada log group
+  fuentes = join(" | ", [for g in var.log_group_names : "SOURCE '${g}'"])
+
   salud_por_servicio = [
     for s in var.health_checked_services : ["Tero/Availability", "Healthy", "Service", s, { label = s, stat = "Minimum" }]
   ]
@@ -160,6 +163,26 @@ resource "aws_cloudwatch_dashboard" "this" {
           stat    = "Average"
           yAxis   = { left = { min = 0 } }
         })
+      },
+
+      # Logs de los servicios (JSON con level y service, DEV-39): el paso siguiente cuando salta una alarma
+      {
+        type = "log", x = 0, y = 32, width = 8, height = 6
+        properties = {
+          title  = "Errores por servicio (Logs Insights)"
+          region = var.region
+          view   = "table"
+          query  = "${local.fuentes} | ${trimspace(var.errors_query)}"
+        }
+      },
+      {
+        type = "log", x = 8, y = 32, width = 16, height = 6
+        properties = {
+          title  = "Últimos errores"
+          region = var.region
+          view   = "table"
+          query  = "${local.fuentes} | fields @timestamp, service, message, path, status | filter level = \"error\" | sort @timestamp desc | limit 20"
+        }
       },
     ]
   })

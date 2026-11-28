@@ -14,6 +14,10 @@ module "dashboard" {
 
   db_instance_id = module.database.identifier
 
+  # Los widgets de logs usan la misma consulta que la consulta guardada (logs.tf)
+  log_group_names = [for s in module.service : s.log_group_name]
+  errors_query    = aws_cloudwatch_query_definition.errores_por_servicio.query_string
+
   # Los mismos servicios que chequea el health-checker
   health_checked_services = sort(keys(local.internal_services))
 }
