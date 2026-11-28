@@ -48,8 +48,12 @@ fi
 
 echo "Credenciales válidas (cuenta $ACCOUNT)."
 
+# Lambdas health-checker desplegadas: se renuevan al final (ver renovar_lambda)
+LAMBDAS="$(AWS_PROFILE="$PROFILE" aws lambda list-functions   --query "Functions[?ends_with(FunctionName, '-health-checker')].FunctionName" --output text)"
+
 if [[ "$DRY_RUN" == true ]]; then
   echo "[dry-run] Se actualizarían: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN"
+  echo "[dry-run] Se renovarían las Lambdas: ${LAMBDAS:-ninguna desplegada}"
   exit 0
 fi
 
@@ -82,15 +86,18 @@ echo "Listo: secrets actualizados en $REPO. Vencen en unas 4 horas."
 renovar_lambda() {
   local nombre="$1" timeout
   timeout="$(aws lambda get-function-configuration --function-name "$nombre" --query Timeout --output text)"
-  for t in $((timeout + 1)) "$timeout"; do
-    aws lambda update-function-configuration --function-name "$nombre" --timeout "$t" >/dev/null
-    aws lambda wait function-updated --function-name "$nombre"
-  done
+  aws lambda update-function-configuration --function-name "$nombre" --timeout $((timeout + 1)) >/dev/null
+  # Aunque la espera falle, se intenta volver al timeout original
+  aws lambda wait function-updated --function-name "$nombre" || true
+  if ! aws lambda update-function-configuration --function-name "$nombre" --timeout "$timeout" >/dev/null ||
+    ! aws lambda wait function-updated --function-name "$nombre"; then
+    echo "La Lambda $nombre puede haber quedado con timeout $((timeout + 1)) en vez de $timeout: el próximo apply de Terraform lo corrige." >&2
+    return 1
+  fi
   echo "Lambda $nombre renovada con las credenciales de esta sesión."
 }
 
 export AWS_PROFILE="$PROFILE"
-LAMBDAS="$(aws lambda list-functions --query "Functions[?ends_with(FunctionName, '-health-checker')].FunctionName" --output text)"
 for nombre in $LAMBDAS; do
   renovar_lambda "$nombre"
 done
