@@ -20,11 +20,13 @@ function nivelPorStatus(status: number): Nivel {
 // Loguea cada request al terminar (sin query string) y se salta /health y /metrics.
 export function requestLogger(req: Request, res: Response, next: NextFunction): void {
   const inicio = process.hrtime.bigint();
+  // Se guarda al entrar: cuando termina la respuesta, Express ya sacó el prefijo del montaje (/api/catalog)
+  const path = req.originalUrl.split('?')[0];
   res.on('finish', () => {
-    if (SIN_LOG.has(req.path)) return;
+    if (SIN_LOG.has(path)) return;
     log(nivelPorStatus(res.statusCode), 'request', {
       method: req.method,
-      path: req.path,
+      path,
       status: res.statusCode,
       duration_ms: Number(process.hrtime.bigint() - inicio) / 1e6,
       remote_ip: req.ip,

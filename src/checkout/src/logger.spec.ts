@@ -56,13 +56,13 @@ describe('requestLogger', () => {
       },
     } as unknown as Response;
     const next = jest.fn();
-    requestLogger({ method: 'GET', path, ip: '1.2.3.4' } as unknown as Request, res, next);
+    requestLogger({ method: 'GET', originalUrl: path, ip: '1.2.3.4' } as unknown as Request, res, next);
     alTerminar();
     expect(next).toHaveBeenCalled();
   };
 
   it('deja una línea por request con el nivel según el status', () => {
-    pedir('/nada', 404);
+    pedir('/nada?token=1', 404);
     pedir('/roto', 500);
     pedir('/ok', 200);
     const eventos = salida.map((linea) => JSON.parse(linea));
