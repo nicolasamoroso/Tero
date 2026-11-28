@@ -33,6 +33,16 @@ variable "health_checked_services" {
   description = "Servicios que chequea el health-checker (los del ALB interno), para la métrica Healthy por servicio"
 }
 
+variable "log_group_names" {
+  type        = list(string)
+  description = "Log groups de los servicios, para los widgets de Logs Insights"
+}
+
+variable "errors_query" {
+  type        = string
+  description = "Consulta de Logs Insights de errores por servicio (la misma de la consulta guardada, infra/logs.tf)"
+}
+
 # Mismos umbrales que las alarmas (modules/alarms): se dibujan como línea horizontal en cada gráfico
 variable "cpu_threshold_percent" {
   type        = number
