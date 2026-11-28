@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sube las credenciales de AWS Academy (duran ~4 h, sin OIDC) como secrets del repo.
+# Sube las credenciales de AWS Academy (duran ~4 h, sin OIDC) como secrets del repo
+# y renueva el entorno de las Lambdas health-checker desplegadas (ver al final).
 # Uso: ./scripts/renovar-credenciales-aws.sh [--repo owner/nombre] [--profile perfil] [--dry-run]
 # Requiere aws v2 y gh con sesión iniciada (con --dry-run alcanza con aws).
 
@@ -14,7 +15,7 @@ while [[ $# -gt 0 ]]; do
     --repo) REPO="${2:?falta el valor de --repo}"; shift 2 ;;
     --profile) PROFILE="${2:?falta el valor de --profile}"; shift 2 ;;
     --dry-run) DRY_RUN=true; shift ;;
-    -h|--help) sed -n '2,4p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
     *) echo "Argumento desconocido: $1" >&2; exit 1 ;;
   esac
 done
@@ -73,3 +74,23 @@ set_secret AWS_SECRET_ACCESS_KEY "$SECRET_ACCESS_KEY"
 set_secret AWS_SESSION_TOKEN "$SESSION_TOKEN"
 
 echo "Listo: secrets actualizados en $REPO. Vencen en unas 4 horas."
+
+# Con cada sesión nueva de Academy dejan de valer las credenciales viejas del LabRole. Una Lambda
+# que reusa el entorno de la sesión anterior sigue corriendo pero no puede escribir su log, y sin log
+# no llegan las métricas Tero/Availability (EMF). Cambiar la configuración fuerza un entorno nuevo:
+# se sube el timeout 1 segundo y se vuelve al valor original, así Terraform no ve diferencias.
+renovar_lambda() {
+  local nombre="$1" timeout
+  timeout="$(aws lambda get-function-configuration --function-name "$nombre" --query Timeout --output text)"
+  for t in $((timeout + 1)) "$timeout"; do
+    aws lambda update-function-configuration --function-name "$nombre" --timeout "$t" >/dev/null
+    aws lambda wait function-updated --function-name "$nombre"
+  done
+  echo "Lambda $nombre renovada con las credenciales de esta sesión."
+}
+
+export AWS_PROFILE="$PROFILE"
+LAMBDAS="$(aws lambda list-functions --query "Functions[?ends_with(FunctionName, '-health-checker')].FunctionName" --output text)"
+for nombre in $LAMBDAS; do
+  renovar_lambda "$nombre"
+done

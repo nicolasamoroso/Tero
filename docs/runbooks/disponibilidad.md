@@ -36,6 +36,7 @@ aws ecs describe-services --cluster tero-dev --services ui catalog carts orders 
 | Tasks corriendo pero 5XX | Error de la aplicación o de una dependencia (RDS, Redis, otro servicio) | Logs del servicio |
 | Solo catalog, con el chaos activo | Alguien activó `/chaos/status` o `/chaos/health` (prueba de DEV-42) | `GET /chaos/status` en catalog |
 | catalog, carts, orders o admin con `password authentication failed` en el log | RDS rotó la contraseña de la base y el servicio sigue con la vieja: ECS se la pasa solo al arrancar la task | Secrets Manager → el secreto de la base → fecha de la última rotación |
+| Salta `availability` sin datos y el dashboard no muestra disponibilidad, pero la tienda anda | La Lambda health-checker corre con credenciales de una sesión de Academy anterior y no puede escribir su log (de ahí salen las métricas) | Lambda → Monitor: hay invocaciones pero el log group no tiene streams de hoy |
 
 Logs de los últimos 15 minutos de un servicio:
 
@@ -65,6 +66,14 @@ for s in catalog carts orders admin; do
   aws ecs update-service --cluster tero-dev --service $s --force-new-deployment --query 'service.serviceName' --output text
 done
 aws ecs wait services-stable --cluster tero-dev --services catalog carts orders admin
+```
+
+- **La Lambda health-checker no escribe su log:** forzarle un entorno nuevo con las credenciales de la sesión actual. Es lo que hace `scripts/renovar-credenciales-aws.sh` al final; a mano, subir el timeout 1 segundo y volverlo al original (así Terraform no ve diferencias). La métrica vuelve en la siguiente ejecución y la alarma pasa a OK a los 10 minutos.
+
+```bash
+aws lambda update-function-configuration --function-name tero-dev-health-checker --timeout 31 >/dev/null
+aws lambda wait function-updated --function-name tero-dev-health-checker
+aws lambda update-function-configuration --function-name tero-dev-health-checker --timeout 30 >/dev/null
 ```
 
 ## Rotar la contraseña de la base a mano
