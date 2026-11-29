@@ -1,0 +1,93 @@
+# Dependabot: actualizaciones de versiones (DEV-44)
+# - Semanal y con pocos PRs abiertos, para no inundar el repo.
+# - Los PRs van a develop (GitHub Flow) y agrupan las minor/patch en uno solo por ecosistema.
+# - Las major llegan como PRs individuales, porque pueden romper cosas y conviene revisarlas una por una.
+version: 2
+updates:
+  # Go: catalog y orders
+  - package-ecosystem: gomod
+    directories:
+      - /src/catalog
+      - /src/orders
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Montevideo
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps(go)"
+    groups:
+      go-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Node: ui y admin (package-lock.json) y checkout (yarn.lock)
+  - package-ecosystem: npm
+    directories:
+      - /src/ui
+      - /src/admin
+      - /src/checkout
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Montevideo
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps(npm)"
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Python: carts.
+  # Ojo: Dependabot actualiza requirements.txt y requirements-dev.txt, pero la imagen instala desde
+  # requirements.lock (con hashes). Tras mergear un PR de pip hay que regenerar los .lock como indica el README.
+  - package-ecosystem: pip
+    directory: /src/cart
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Montevideo
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps(pip)"
+    groups:
+      pip-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Docker: imagen base de cada servicio
+  - package-ecosystem: docker
+    directories:
+      - /src/ui
+      - /src/admin
+      - /src/checkout
+      - /src/cart
+      - /src/catalog
+      - /src/orders
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Montevideo
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps(docker)"
+    groups:
+      docker-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # GitHub Actions: workflows (mantiene los hashes fijados)
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Montevideo
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps(actions)"
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]
