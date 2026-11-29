@@ -357,6 +357,8 @@ Terraform crea un dashboard de CloudWatch por ambiente (`tero-<ambiente>`, URL e
 
 ## Arquitectura de microservicios
 
+Diagramas de la arquitectura en AWS, el pipeline CI/CD, el modelo de branching y la observabilidad: [docs/diagramas.md](docs/diagramas.md).
+
 ```
           ┌──────────────────────────────────────────────────┐
           │               Usuario / Navegador                │
