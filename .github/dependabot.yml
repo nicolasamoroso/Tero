@@ -1,6 +1,6 @@
 # Dependabot: actualizaciones de versiones (DEV-44)
 # - Semanal y con pocos PRs abiertos, para no inundar el repo.
-# - Los PRs van a develop (GitHub Flow) y agrupan las minor/patch en uno solo por ecosistema.
+# - Los PRs van a develop (Git Flow) y agrupan las minor/patch en uno solo por ecosistema.
 # - Las major llegan como PRs individuales, porque pueden romper cosas y conviene revisarlas una por una.
 version: 2
 updates:
