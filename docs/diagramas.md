@@ -9,7 +9,7 @@ Los diagramas están escritos en [Mermaid](https://mermaid.js.org/), así que Gi
 
 ## 1. Arquitectura general en AWS
 
-El usuario entra por el ALB público (UI en el puerto 80 y panel de admin en el 8081, este último solo desde la IP permitida). La UI llama al resto de los servicios a través de un ALB interno, con un puerto por servicio. Las bases de datos están en subnets privadas. Las tasks de Fargate van en subnets públicas sin NAT Gateway para cuidar el presupuesto (ver [ADR 0001](adr/0001-sin-nat-gateway.md)).
+El usuario entra por el ALB público (UI en el puerto 80 y panel de admin en el 8081, este último solo desde la IP permitida). La UI llama al resto de los servicios a través de un ALB interno, con un puerto por servicio. Las bases de datos y la Lambda health-checker están en subnets privadas: la Lambda chequea cada servicio del ALB interno y se consulta desde afuera por una API Gateway (`GET /status`). Las tasks de Fargate van en subnets públicas sin NAT Gateway para cuidar el presupuesto (ver [ADR 0001](adr/0001-sin-nat-gateway.md)).
 
 ```mermaid
 flowchart TB
@@ -41,8 +41,11 @@ flowchart TB
             subgraph priv["Subnets privadas"]
                 rds[("RDS PostgreSQL<br/>catalogdb, cartdb y orders")]
                 redis[("ElastiCache Redis")]
+                lam["Lambda health-checker<br/>cada 5 minutos"]
             end
         end
+
+        apigw["API Gateway<br/>GET /status"]
     end
 
     usuario -->|"HTTP :80"| alb
@@ -53,6 +56,9 @@ flowchart TB
     checkout -->|"crear orden"| ialb
     catalog & carts & orders & admin -->|"SQL"| rds
     checkout -->|"TCP"| redis
+    lam -->|"GET /health"| ialb
+    apigw --> lam
+    lam -.->|"log con EMF"| cw
     ecr -.->|"imágenes"| pub
     sm -.->|"secretos"| pub
     pub -.->|"logs JSON"| cw
@@ -60,7 +66,7 @@ flowchart TB
 
 ## 2. Pipeline CI/CD con las etapas de seguridad
 
-En cada pull request corren en paralelo los tests y los controles de seguridad y calidad. Con la aprobación de otra persona se hace squash merge a `develop`, y el CD construye las imágenes, las escanea con Trivy, las sube a ECR y las despliega en dev. La promoción a test y a prod no reconstruye nada: despliega el mismo SHA que ya pasó por `develop`, y prod pide aprobación manual.
+En cada pull request corren en paralelo los tests y los controles de seguridad y calidad. Con la aprobación de otra persona se hace squash merge a `develop`, y el CD construye las imágenes, las escanea con Trivy, las sube a ECR y las despliega en dev. La promoción a test y a prod no reconstruye nada: despliega el mismo SHA que ya pasó por `develop`, y prod pide aprobación manual. En test y en prod el deploy termina con los tests de integración.
 
 ```mermaid
 flowchart TB
@@ -94,7 +100,7 @@ flowchart TB
         gt["Gates sobre el SHA<br/>CI, Semgrep, Trivy fs, Gitleaks,<br/>Sonar del PR, deploy anterior<br/>e imágenes en ECR"] --> dtest["Deploy en test<br/>y tests de integración"]
         dtest -->|"merge commit a main"| gt2["Gates y<br/>deploy de test OK"]
         gt2 --> appr{{"Aprobación manual<br/>environment prod"}}
-        appr --> dprod["Deploy en prod"]
+        appr --> dprod["Deploy en prod<br/>y tests de integración"]
     end
 ```
 
@@ -113,7 +119,7 @@ flowchart LR
 
 ## 4. Flujo de observabilidad
 
-Los servicios escriben logs JSON por stdout y el driver `awslogs` los lleva a CloudWatch Logs, donde se consultan con Logs Insights. Las métricas del ALB y de ECS, más la disponibilidad que publica una Lambda de health check, alimentan las alarmas. Cada alarma avisa por SNS al mail del equipo, y el [runbook](runbooks/) correspondiente indica cómo seguir: alarma, dashboard y logs.
+Los servicios escriben logs JSON por stdout y el driver `awslogs` los lleva a CloudWatch Logs, donde se consultan con Logs Insights. Las métricas del ALB y de ECS, más la disponibilidad, alimentan las alarmas. La disponibilidad la calcula una Lambda de health check que consulta los 4 servicios del ALB interno (`ui` y `admin` no se alcanzan sin NAT: los cubren las alarmas de unhealthy) y la publica escribiendo en su log en formato EMF, de donde CloudWatch extrae la métrica `Tero/Availability`. Cada alarma avisa por SNS al mail del equipo, y el [runbook](runbooks/) correspondiente indica cómo seguir: alarma, dashboard y logs.
 
 ```mermaid
 flowchart TB
@@ -125,11 +131,12 @@ flowchart TB
 
     subgraph hc["Chequeo de disponibilidad"]
         direction LR
-        evb["EventBridge<br/>programado"] --> lam["Lambda health-checker<br/>GET /health de cada servicio"]
+        evb["EventBridge<br/>programado"] --> lam["Lambda health-checker<br/>GET /health de los 4 servicios internos"]
         apigw["API Gateway<br/>GET /status"] --> lam
     end
 
     alb["ALB público e interno<br/>5xx, latencia p95, hosts sanos"]
+    ialb["ALB interno<br/>catalog, carts, orders y checkout"]
     logs[("CloudWatch Logs<br/>/ecs/tero-ambiente/servicio")]
     met[("CloudWatch Metrics<br/>AWS/ApplicationELB, AWS/ECS<br/>y Tero/Availability")]
     ins["Logs Insights<br/>consulta errores-por-servicio"]
@@ -142,8 +149,10 @@ flowchart TB
     svc -->|"driver awslogs"| logs
     svc -->|"CPU y memoria"| met
     alb -->|"métricas"| met
-    hc -->|"GET /health"| svc
-    hc -->|"publica Availability"| met
+    lam -->|"GET /health"| ialb
+    ialb --> svc
+    lam -->|"log con EMF"| logs
+    logs -->|"EMF: Tero/Availability"| met
     logs --> ins
     logs --> dash
     met --> dash
