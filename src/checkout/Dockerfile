@@ -23,6 +23,8 @@ WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
+# Parches de seguridad del sistema que todavía no están en la imagen base
+RUN apk upgrade --no-cache
 # npm, npx, corepack y yarn no se usan en ejecución y traen vulnerabilidades propias
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
     /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
