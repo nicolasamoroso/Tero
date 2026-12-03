@@ -19,8 +19,9 @@ Este repositorio es el obligatorio del Certificado en DevOps (ORT): la aplicaci�
 9. [Limitaciones de AWS Academy](#limitaciones-de-aws-academy)
 10. [La aplicación](#la-aplicación)
 11. [Estructura del repositorio](#estructura-del-repositorio)
+12. [Uso de IA generativa](#uso-de-ia-generativa)
 
-Documentación complementaria: [diagramas](docs/diagramas.md), [decisiones de diseño (ADR)](docs/adr/), [runbooks](docs/runbooks/) y [prueba de carga](docs/pruebas-de-carga.md).
+Documentación complementaria: [diagramas](docs/diagramas.md), [decisiones de diseño (ADR)](docs/adr/README.md), [runbooks](docs/runbooks/) y [prueba de carga](docs/pruebas-de-carga.md).
 
 ## Arquitectura
 
@@ -28,7 +29,7 @@ Todo corre en AWS (`us-east-1`), en una cuenta de AWS Academy, con tres ambiente
 
 | Pieza | Cómo está resuelta |
 |--|--|
-| Contenedores | Los 6 servicios en **ECS Fargate** (un servicio de ECS por microservicio), con deployment circuit breaker y rollback automático ([ADR 0004](docs/adr/)) |
+| Contenedores | Los 6 servicios en **ECS Fargate** (un servicio de ECS por microservicio), con deployment circuit breaker y rollback automático ([ADR 0004](docs/adr/0004-ecs-fargate-en-lugar-de-eks.md), [ADR 0009](docs/adr/0009-tag-de-imagen-igual-al-sha-y-rollback.md)) |
 | Entrada | ALB público: la tienda en el puerto 80 y el panel de admin en el 8081, solo desde una IP permitida ([ADR 0003](docs/adr/0003-alb-solo-http.md)) |
 | Comunicación entre servicios | Un ALB interno con un puerto por servicio (catalog 8082, carts 8083, orders 8084, checkout 8085), porque Academy no permite Cloud Map ni Service Connect |
 | Datos | RDS PostgreSQL 16 (`orders`, `catalogdb`, `cartdb`) y ElastiCache Redis, en subnets privadas ([ADR 0002](docs/adr/0002-servicios-administrados-para-datos.md)) |
@@ -277,6 +278,8 @@ Todos los workflows están en `.github/workflows/`. Las actions de terceros est�
 | `cd.yml` | Push a `develop` y tags `v*` | Build de las 6 imágenes, Trivy image, push a ECR y deploy en dev con tests de integración |
 | `promocion.yml` | Push a `release/*` y a `main` | Promueve a test y a prod el mismo SHA, con gates y aprobación manual en prod |
 
+**Dependabot** (`.github/dependabot.yml`) revisa cada lunes las dependencias de Go, npm, pip, las imágenes base de Docker y las actions, y abre PRs a `develop` que pasan por los mismos checks. Agrupa las minor y patch en un PR por ecosistema; las major llegan de a una.
+
 **Branching (Git Flow simplificado):** `feature/DEV-<n>-...` sale de `develop` y vuelve por PR con squash, con los checks en verde y la aprobación de otra persona. `release/<x.y.z>` se corta desde `develop` y despliega en test. `main` recibe la release con merge commit (no squash) y despliega en prod. Los rulesets `protect-develop`, `protect-main` y `protect-release` hacen cumplir estas reglas, y el environment `prod` tiene required reviewers.
 
 ### Infraestructura (`infra.yml`)
@@ -395,6 +398,8 @@ Terraform crea un dashboard de CloudWatch por ambiente (`tero-<ambiente>`, URL e
 ## Operación: rollback, credenciales y secretos
 
 ### Rollback
+
+El porqué de este esquema está en el [ADR 0009](docs/adr/0009-tag-de-imagen-igual-al-sha-y-rollback.md).
 
 - **Automático:** si las tasks de una versión nueva no arrancan, el circuit breaker de ECS vuelve solo a la versión anterior, y el job del CD o de la promoción falla en la verificación de `APP_VERSION`.
 - **A una versión que sí arrancó pero anda mal:** la salida definitiva es revertir el commit en `develop` (`git revert`); el CD despliega el revert en dev, y después se promueve como cualquier release. Si urge, se aplica a mano la versión anterior, cuya imagen sigue en ECR (se conservan las últimas 30 por repositorio):
@@ -613,15 +618,34 @@ Los Dockerfiles son multi-stage, corren sin root y tienen `.dockerignore`. Las v
 │   ├── modules/                # network, ecs-cluster, ecs-service, alb, internal-alb,
 │   │                           # database, cache, ecr, alarms, dashboard, health-checker
 │   └── shared/                 # stack compartido: repositorios ECR
-├── .github/workflows/          # ci, sast, sca, secrets, sonar, infra, cd, promocion
+├── .github/
+│   ├── workflows/              # ci, sast, sca, secrets, sonar, infra, cd, promocion
+│   └── dependabot.yml          # actualizaciones de dependencias
 ├── scripts/                    # init-db, renovar-credenciales-aws, subir-imagenes,
 │                               # terraform-plan, tests-integracion
 ├── tests/
 │   ├── postman/                # tests de integración
 │   └── k6/                     # prueba de carga
 └── docs/
-    ├── adr/                    # decisiones de diseño
+    ├── adr/                    # decisiones de diseño (índice en adr/README.md)
     ├── runbooks/               # qué hacer cuando salta cada alarma
     ├── diagramas.md
     └── pruebas-de-carga.md
 ```
+
+## Uso de IA generativa
+
+**Herramientas:** Claude Code (Anthropic), en la terminal y conectado a GitHub y Linear.
+
+**En qué se usó:**
+
+- **Revisión de PRs:** doble revisión con IA de los cambios contra la consigna y el código desplegado, y proponer comentarios. La aprobación y el merge los hizo siempre una persona del equipo.
+- **Código e infraestructura:** borradores de módulos de Terraform, workflows de GitHub Actions y scripts de bash, que después revisamos, probamos en dev y pasaron por los mismos checks que el resto (CI, Semgrep, Trivy, Gitleaks, Checkov y Sonar).
+- **Diagnóstico de fallas:** leer los logs de los pipelines y de CloudWatch para encontrar la causa (por ejemplo el quality gate de Sonar en main, DEV-54, y la Lambda sin métricas, DEV-56).
+
+**Límites que pusimos:**
+
+- No le dimos contraseñas ni tokens. Las credenciales de AWS, SonarCloud y GitHub las cargamos a mano.
+- Toda acción sobre la infraestructura compartida (destruir ambientes, cancelar o lanzar pipelines, borrar secretos) necesitó nuestra confirmación explícita.
+
+**Qué aprendimos:** la IA acelera mucho lo repetitivo y la lectura de logs, pero se equivoca con confianza: el README llegó a decir que alcanzaba con restaurar un secreto borrado, y no alcanzaba. Por eso todo lo que entró al repo pasó por review y por los mismos controles del pipeline.
