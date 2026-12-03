@@ -75,7 +75,7 @@ Cada servicio con código propio tiene tests unitarios que corren en el CI (`.gi
 
 | Servicio | Cómo correrlos (desde la carpeta del servicio) | Reporte de coverage |
 |--|--|--|
-| cart | `python -m venv .venv`, `.venv/Scripts/python -m pip install -r requirements-dev.txt` y `.venv/Scripts/python -m pytest --cov=app --cov-report=xml` | `coverage.xml` |
+| cart | `python -m venv .venv`, `.venv/bin/python -m pip install -r requirements-dev.txt` y `.venv/bin/python -m pytest --cov=app --cov-report=xml` (en Windows, `.venv/Scripts/python`) | `coverage.xml` |
 | catalog, orders | `go test ./... -coverpkg=./... -coverprofile=coverage.out` (sin Go instalado: `docker run --rm -v "$PWD:/src" -w /src golang:1.26.11 sh -c "go test ./..."`) | `coverage.out` |
 | checkout | `node .yarn/releases/yarn-4.11.0.cjs test` | `coverage/lcov.info` |
 
@@ -272,7 +272,7 @@ Todos los workflows están en `.github/workflows/`. Las actions de terceros est�
 | `ci.yml` | PRs a `develop` y `main` y cualquier push | Build y tests solo de los servicios que cambiaron (matrix con filtro de rutas). El check `CI ok` resume la matrix |
 | `sast.yml` | PRs y push a `develop` y `main` | Semgrep (`p/default`, `p/owasp-top-ten`, `p/secrets`): falla con hallazgos `ERROR` |
 | `sca.yml` | PRs y push a `develop` y `main` | Trivy fs sobre las dependencias: falla con CRITICAL o HIGH que tengan parche |
-| `secrets.yml` | PRs y push a `develop` y `main` | Gitleaks sobre el historial de git |
+| `secrets.yml` | PRs y push a `develop` y `main`, y a mano | Gitleaks: en PRs y push revisa los commits nuevos; a mano (`workflow_dispatch`) revisa todo el historial |
 | `sonar.yml` | PRs a `develop` y `main` y push a `main` | Tests con coverage y análisis en SonarCloud, con quality gate que bloquea |
 | `infra.yml` | PRs y push que tocan `infra/`, y a mano | `fmt`, `validate`, Checkov y `plan`; `apply` en dev al mergear y en cualquier ambiente a mano |
 | `cd.yml` | Push a `develop` y tags `v*` | Build de las 6 imágenes, Trivy image, push a ECR y deploy en dev con tests de integración |
@@ -580,14 +580,14 @@ En AWS, las llamadas HTTP entre servicios pasan por el ALB interno y la base y R
 
 ### Tecnologías por servicio
 
-| Servicio     | Lenguaje       | Framework        | Imagen final                                 | Persistencia      | Puerto externo |
-|--------------|----------------|------------------|----------------------------------------------|-------------------|----------------|
-| **ui**       | TypeScript     | Express          | `node:22-alpine`, usuario `node`             | —                 | 8080           |
-| **catalog**  | Go 1.26        | Gin + GORM       | `distroless/static-debian12:nonroot`         | PostgreSQL        | —              |
-| **cart**     | Python 3.12    | FastAPI          | `python:3.12-slim`, usuario sin privilegios  | PostgreSQL        | —              |
-| **checkout** | TypeScript     | NestJS           | `node:22-alpine`, usuario `node`             | Redis             | —              |
-| **orders**   | Go 1.26        | Gin + GORM       | `distroless/static-debian12:nonroot`         | PostgreSQL        | —              |
-| **admin**    | TypeScript     | Express          | `node:22-alpine`, usuario `node`             | PostgreSQL        | 8081           |
+| Servicio     | Lenguaje       | Framework        | Imagen final                                      | Persistencia      | Puerto externo |
+|--------------|----------------|------------------|---------------------------------------------------|-------------------|----------------|
+| **ui**       | TypeScript     | Express          | `node:22.23.5-alpine`, usuario `node`             | —                 | 8080           |
+| **catalog**  | Go 1.26        | Gin + GORM       | `distroless/static-debian12:nonroot`              | PostgreSQL        | —              |
+| **cart**     | Python 3.12    | FastAPI          | `python:3.12.16-slim`, usuario sin privilegios    | PostgreSQL        | —              |
+| **checkout** | TypeScript     | NestJS           | `node:22.23.5-alpine`, usuario `node`             | Redis             | —              |
+| **orders**   | Go 1.26        | Gin + GORM       | `distroless/static-debian12:nonroot`              | PostgreSQL        | —              |
+| **admin**    | TypeScript     | Express          | `node:22.23.5-alpine`, usuario `node`             | PostgreSQL        | 8081           |
 
 Los Dockerfiles son multi-stage, corren sin root y tienen `.dockerignore`. Las versiones exactas de las imágenes base están fijadas en cada `Dockerfile`.
 
