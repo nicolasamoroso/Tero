@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -26,14 +27,7 @@ type CatalogRepository interface {
 }
 
 func createPostgreSQLDatabase(config config.DatabaseConfiguration) (*gorm.DB, error) {
-	host := config.Endpoint
-	port := "5432"
-	if parts := strings.SplitN(config.Endpoint, ":", 2); len(parts) == 2 {
-		host = parts[0]
-		port = parts[1]
-	}
-	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable connect_timeout=%d",
-		host, port, config.User, config.Password, config.Name, config.ConnectTimeout)
+	dsn := buildDSN(config)
 
 	var db *gorm.DB
 	var err error
@@ -43,11 +37,24 @@ func createPostgreSQLDatabase(config config.DatabaseConfiguration) (*gorm.DB, er
 		if err == nil {
 			return db, nil
 		}
-		fmt.Printf("Waiting for PostgreSQL to be ready... (%v)\n", err)
+		slog.Warn("Waiting for PostgreSQL to be ready", "error", err)
 		time.Sleep(5 * time.Second)
 	}
 
 	return nil, err
+}
+
+func buildDSN(config config.DatabaseConfiguration) string {
+	host := config.Endpoint
+	port := "5432"
+	if parts := strings.SplitN(config.Endpoint, ":", 2); len(parts) == 2 {
+		host = parts[0]
+		port = parts[1]
+	}
+	password := strings.ReplaceAll(config.Password, `\`, `\\`) // va entre comillas: con espacio, ' o \ (RDS las genera) rompía el DSN
+	password = strings.ReplaceAll(password, `'`, `\'`)
+	return fmt.Sprintf("host=%s port=%s user=%s password='%s' dbname=%s sslmode=disable connect_timeout=%d",
+		host, port, config.User, password, config.Name, config.ConnectTimeout)
 }
 
 func NewRepository(config config.DatabaseConfiguration) (CatalogRepository, error) {
@@ -56,10 +63,10 @@ func NewRepository(config config.DatabaseConfiguration) (CatalogRepository, erro
 
 	switch config.Type {
 	case "postgres":
-		fmt.Printf("Using postgres database %s\n", config.Endpoint)
+		slog.Info("Using postgres database", "endpoint", config.Endpoint)
 		db, err = createPostgreSQLDatabase(config)
 	default:
-		fmt.Println("Using in-memory database")
+		slog.Info("Using in-memory database")
 		db, err = gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	}
 
@@ -71,22 +78,22 @@ func NewRepository(config config.DatabaseConfiguration) (CatalogRepository, erro
 		panic(err)
 	}
 
-	fmt.Println("Running database migration...")
+	slog.Info("Running database migration")
 
 	// Migrate the schema
 	db.AutoMigrate(&model.Product{})
 
-	fmt.Println("Database migration complete")
+	slog.Info("Database migration complete")
 
 	products, err := LoadProductData()
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
+		slog.Error("Database error", "error", err)
 		return nil, err
 	}
 
 	tags, err := LoadProductTagData()
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
+		slog.Error("Database error", "error", err)
 		return nil, err
 	}
 
